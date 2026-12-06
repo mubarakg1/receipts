@@ -1,0 +1,27 @@
+{
+  "name": "flight-log",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fontsource/archivo": "^5.3.1",
+    "@fontsource/big-shoulders-display": "^5.3.1",
+    "html-to-image": "^1.11.13",
+    "next": "^15.5.29",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "typescript": "^5.9.3"
+  },
+  "private": true
+}
