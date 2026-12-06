@@ -32,7 +32,7 @@ export const MONTHS = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-const RANKS: Record<RankId, Rank> = {
+export const RANKS: Record<RankId, Rank> = {
   cadet: {
     id: "cadet",
     title: "CADET",
@@ -110,7 +110,7 @@ function median(nums: number[]): number {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-function pickRank(input: {
+export function pickRank(input: {
   flights: number;
   avgViews: number;
   medianViews: number;

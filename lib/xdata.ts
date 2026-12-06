@@ -2,8 +2,8 @@ import type { MonthSample, RawTweet, RawUser } from "./stats";
 
 const BASE = "https://api.twitterapi.io/twitter";
 
-/** Pages fetched per month (20 posts each). Caps the cost of one lookup at roughly $0.10. */
-const PAGES_PER_MONTH = Number(process.env.PAGES_PER_MONTH || 3);
+/** Pages fetched per month (20 posts each). At 1 page a lookup costs about $0.04; raise it for more accuracy. */
+const PAGES_PER_MONTH = Number(process.env.PAGES_PER_MONTH || 1);
 
 export class LookupError extends Error {
   constructor(public code: "not_found" | "suspended" | "protected" | "upstream", message: string) {

@@ -19,7 +19,11 @@ function Field({ label, value, approx }: { label: string; value: string; approx?
 
 /** The exported artwork: the pass sitting on Veteran's mint backdrop. */
 const Pass = forwardRef<HTMLDivElement, { log: FlightLog }>(function Pass({ log }, ref) {
-  const avatar = log.avatar ? `/api/avatar?url=${encodeURIComponent(log.avatar)}` : null;
+  const avatar = !log.avatar
+    ? null
+    : /^(blob|data):/.test(log.avatar)
+      ? log.avatar
+      : `/api/avatar?url=${encodeURIComponent(log.avatar)}`;
   const initial = (log.name || log.handle).slice(0, 1).toUpperCase();
   const approx = log.approximate;
 

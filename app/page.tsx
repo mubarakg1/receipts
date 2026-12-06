@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { toBlob } from "html-to-image";
 import Pass from "./Pass";
+import ManualForm from "./ManualForm";
+import { buildManualLog } from "@/lib/manual";
 import type { FlightLog } from "@/lib/types";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://flightlog.vercel.app";
@@ -18,6 +20,7 @@ type State =
   | { kind: "idle" }
   | { kind: "loading"; step: number }
   | { kind: "done"; log: FlightLog }
+  | { kind: "manual"; handle: string; note: string }
   | { kind: "error"; message: string };
 
 export default function Home() {
@@ -54,6 +57,10 @@ export default function Home() {
       const res = await fetch(`/api/flightlog?u=${encodeURIComponent(u)}&tz=${tz}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Something went wrong. Try again.");
+      if (json.manual) {
+        setState({ kind: "manual", handle: u, note: json.error });
+        return;
+      }
       setState({ kind: "done", log: json });
       history.replaceState(null, "", `?u=${encodeURIComponent(json.handle)}`);
       if (window.innerWidth < 1080) {
@@ -158,6 +165,21 @@ export default function Home() {
                 </li>
               ))}
             </ol>
+          )}
+          {state.kind === "manual" && (
+            <ManualForm
+              handle={state.handle}
+              note={state.note}
+              onSubmit={(m) => {
+                const log = buildManualLog(m, 2026);
+                setState({ kind: "done", log });
+                if (window.innerWidth < 1080) {
+                  requestAnimationFrame(() =>
+                    document.querySelector(".hero-pass")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                  );
+                }
+              }}
+            />
           )}
           {state.kind === "error" && (
             <p className="error" role="alert">

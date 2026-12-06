@@ -15,6 +15,22 @@ const HANDLE = /^[A-Za-z0-9_]{1,15}$/;
 const cache = new Map<string, { at: number; data: Awaited<ReturnType<typeof load>> }>();
 const inflight = new Map<string, Promise<Awaited<ReturnType<typeof load>>>>();
 
+// Daily budget: once this many fresh lookups have run today, visitors fill in their own pass instead.
+const DAILY_LOOKUPS = Number(process.env.DAILY_LOOKUPS || 25);
+let day = "";
+let usedToday = 0;
+function budgetLeft() {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== day) {
+    day = today;
+    usedToday = 0;
+  }
+  return usedToday < DAILY_LOOKUPS;
+}
+
+const MANUAL = (reason: string) =>
+  NextResponse.json({ manual: true, error: reason }, { status: 200 });
+
 // Simple per-IP limit to protect the API budget.
 const hits = new Map<string, number[]>();
 function limited(ip: string) {
@@ -50,8 +66,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "This account has opted out of flight logs." }, { status: 403 });
   }
 
-  // Preview mode: no API key yet, so serve clearly-marked sample data.
-  if (!process.env.TWITTERAPI_KEY) {
+  // Preview mode with clearly-marked sample data (only when DEMO=1).
+  if (process.env.DEMO === "1") {
     const m = mockData(raw, YEAR);
     const log: FlightLog = buildFlightLog(m.user, m.months, m.top, YEAR, tz, true);
     return NextResponse.json(log);
@@ -60,6 +76,12 @@ export async function GET(req: NextRequest) {
   try {
     let entry = cache.get(key);
     if (!entry || Date.now() - entry.at > TTL) {
+      if (!process.env.TWITTERAPI_KEY) {
+        return MANUAL("Fill in your own numbers below and your pass prints instantly.");
+      }
+      if (!budgetLeft()) {
+        return MANUAL("Today's automatic lookups are fully booked. Fill in your numbers below and your pass prints instantly.");
+      }
       const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
       if (limited(ip)) {
         return NextResponse.json(
@@ -69,6 +91,7 @@ export async function GET(req: NextRequest) {
       }
       let p = inflight.get(key);
       if (!p) {
+        usedToday++;
         p = load(raw);
         inflight.set(key, p);
       }
@@ -85,10 +108,8 @@ export async function GET(req: NextRequest) {
     if (e instanceof LookupError && e.code !== "upstream") {
       return NextResponse.json({ error: e.message }, { status: 404 });
     }
+    // Out of credits or the data service is down: never leave the visitor stuck.
     console.error(e);
-    return NextResponse.json(
-      { error: "The control tower isn't responding. Try again in a minute." },
-      { status: 502 },
-    );
+    return MANUAL("Automatic lookup isn't available right now. Fill in your numbers below and your pass prints instantly.");
   }
 }

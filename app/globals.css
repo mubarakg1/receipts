@@ -125,6 +125,29 @@ button:disabled { opacity: 0.55; cursor: default; }
 @keyframes blink { 50% { opacity: 0.2; } }
 .error { margin-top: 24px; font-weight: 600; color: #8a1d00; }
 
+/* Fill-it-yourself form */
+.manual { margin-top: 28px; max-width: 560px; }
+.manual-note { font-weight: 700; margin: 0; }
+.mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; margin-top: 16px; }
+.mgrid label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; }
+.mgrid .wide { grid-column: 1 / -1; }
+.mgrid input:not([type="checkbox"]), .mgrid select {
+  font: inherit;
+  font-weight: 500;
+  font-size: 16px;
+  padding: 10px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  min-width: 0;
+}
+.mgrid input[type="file"] { padding: 7px 8px; font-size: 14px; }
+.mgrid .check { flex-direction: row; align-items: center; gap: 10px; font-weight: 600; }
+.mgrid .check input { width: 18px; height: 18px; accent-color: var(--ink); }
+.manual-go { margin-top: 18px; background: var(--ink); color: var(--paper); }
+@media (max-width: 620px) { .mgrid { grid-template-columns: 1fr; } }
+
 /* Right column */
 .hero-pass { display: flex; flex-direction: column; align-items: center; }
 .actions { display: flex; gap: 12px; margin-top: 20px; }
