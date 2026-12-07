@@ -6,7 +6,8 @@ Your onchain year in review, played as reels. Paste your wallets (EVM, Solana, E
 
 | Name | What it does |
 | --- | --- |
-| `BLOCKSCOUT_API_KEY` | Free key from dev.blockscout.com (`proapi_…`). EVM chains: Ethereum, Base, Arbitrum, Optimism, Polygon, BNB. |
+| `BLOCKSCOUT_API_KEY` | Free key from dev.blockscout.com (`proapi_…`). Ethereum, Arbitrum, Optimism (Base and Polygon need Blockscout's paid plan). |
+| `ALCHEMY_API_KEY` | Free key from dashboard.alchemy.com. Base and Polygon. |
 | `HELIUS_API_KEY` | Free key from dashboard.helius.dev. Solana. |
 | `NEXT_PUBLIC_SITE_URL` | Your live URL, printed on the receipt and in share text. |
 | `DAILY_LOOKUPS` | Optional. Fresh lookups per day before the site asks people to come back tomorrow (default 150). |

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { parseWallets, sampleReceipt, type Receipt } from "@/lib/receipts";
 import {
   EVM_CHAINS,
+  alchemyYear,
   buildReceipt,
   contractName,
   evmYear,
@@ -52,11 +53,20 @@ async function load(wallets: { value: string; kind: "evm" | "solana" | "name" }[
   for (const w of unique) {
     if (w.kind === "solana") {
       jobs.push(process.env.HELIUS_API_KEY ? solanaYear(w.value, START, END) : Promise.resolve({ txs: [], mints: [] }));
-    } else if (process.env.BLOCKSCOUT_API_KEY) {
+    } else {
       for (const chain of EVM_CHAINS) {
-        // One chain failing (or not being indexed) should never sink the whole receipt.
+        const run =
+          chain.via === "alchemy"
+            ? process.env.ALCHEMY_API_KEY
+              ? alchemyYear(w.value, chain, START, END)
+              : null
+            : process.env.BLOCKSCOUT_API_KEY
+              ? evmYear(w.value, chain, START, END)
+              : null;
+        if (!run) continue;
+        // One chain failing should never sink the whole receipt.
         jobs.push(
-          evmYear(w.value, chain, START, END).catch((e) => {
+          run.catch((e) => {
             if (String(e?.message).startsWith("auth:")) throw e; // a bad key must not look like "no activity"
             return { txs: [], mints: [] };
           }),
@@ -91,7 +101,7 @@ async function handle(req: NextRequest, list: string, tzRaw: unknown) {
     return NextResponse.json({ error: "Paste at least one EVM or Solana wallet, or an ENS / .sol name." }, { status: 400 });
   }
 
-  if (process.env.DEMO === "1" || (!process.env.BLOCKSCOUT_API_KEY && !process.env.HELIUS_API_KEY)) {
+  if (process.env.DEMO === "1" || (!process.env.BLOCKSCOUT_API_KEY && !process.env.HELIUS_API_KEY && !process.env.ALCHEMY_API_KEY)) {
     return NextResponse.json(sampleReceipt(wallets, YEAR));
   }
 

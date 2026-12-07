@@ -101,7 +101,7 @@ export default function Home() {
           </div>
           {loading && (
             <p className="rc-loading" aria-live="polite">
-              Pulling every transaction from {wallets.length} wallet{wallets.length === 1 ? "" : "s"} across 7 chains.
+              Pulling every transaction from {wallets.length} wallet{wallets.length === 1 ? "" : "s"} across 6 chains.
               This takes 10 to 30 seconds.
             </p>
           )}

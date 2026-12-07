@@ -2,14 +2,27 @@
    EVM chains: Blockscout PRO API (Etherscan-compatible routes). Solana: Helius Parsed Events. */
 import { CHAIN_NAMES, MONTHS, pickPersona, type ChainId, type Receipt, type WalletKind } from "./receipts";
 
-export const EVM_CHAINS: { id: ChainId; chainId: number; native: PriceKey }[] = [
-  { id: "ethereum", chainId: 1, native: "eth" },
-  { id: "base", chainId: 8453, native: "eth" },
-  { id: "arbitrum", chainId: 42161, native: "eth" },
-  { id: "optimism", chainId: 10, native: "eth" },
-  { id: "polygon", chainId: 137, native: "pol" },
-  { id: "bnb", chainId: 56, native: "bnb" },
+/* Blockscout's free plan covers Ethereum, Arbitrum and Optimism; Base and Polygon need its paid plan,
+   so those two come from Alchemy's free tier instead. BNB is left out: neither free source gives timestamps for it. */
+export const EVM_CHAINS: { id: ChainId; chainId: number; native: PriceKey; via: "blockscout" | "alchemy"; slug?: string }[] = [
+  { id: "ethereum", chainId: 1, native: "eth", via: "blockscout" },
+  { id: "base", chainId: 8453, native: "eth", via: "alchemy", slug: "base-mainnet" },
+  { id: "arbitrum", chainId: 42161, native: "eth", via: "blockscout" },
+  { id: "optimism", chainId: 10, native: "eth", via: "blockscout" },
+  { id: "polygon", chainId: 137, native: "pol", via: "alchemy", slug: "polygon-mainnet" },
 ];
+
+/** Well-known contracts, so the "app you couldn't leave" reads as a name instead of an address. */
+export const KNOWN_APPS: Record<string, string> = {
+  "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad": "Uniswap",
+  "0x66a9893cc07d91d95644aedd05d03f95e1dba8af": "Uniswap",
+  "0x6ff5693b99212da76ad316178a184ab56d299b43": "Uniswap",
+  "0x0000000000000068f116a894984e2db1123eb395": "OpenSea",
+  "0x00000000000000adc04c56bf30ac9d3c0aaf14dc": "OpenSea",
+  "0xcf77a3ba9a5ca399b7c97c74d54e5b1beb874e43": "Aerodrome",
+  "0x111111125421ca6dc452d289314280a0f8842a65": "1inch",
+  "0xdef1c0ded9bec7f1a1670819833240f027b25eff": "0x / Matcha",
+};
 
 type PriceKey = "eth" | "pol" | "bnb" | "sol";
 const ZERO = "0x0000000000000000000000000000000000000000";
@@ -198,8 +211,102 @@ export async function evmYear(address: string, chain: (typeof EVM_CHAINS)[number
   return { txs, mints };
 }
 
+/* ---------- Base and Polygon via Alchemy ---------- */
+
+const MAX_ALCHEMY_PAGES = Number(process.env.MAX_ALCHEMY_PAGES || 3);
+const MAX_RECEIPTS = Number(process.env.MAX_RECEIPTS || 400);
+
+function alchemyUrl(slug: string) {
+  return `https://${slug}.g.alchemy.com/v2/${cleanKey(process.env.ALCHEMY_API_KEY)}`;
+}
+
+async function rpc(slug: string, body: unknown) {
+  return getJson(alchemyUrl(slug), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function transfers(slug: string, params: Record<string, unknown>, start: number) {
+  const out: any[] = [];
+  let pageKey: string | undefined;
+  for (let page = 0; page < MAX_ALCHEMY_PAGES; page++) {
+    if (page > 0 && outOfTime()) break;
+    const j = await rpc(slug, {
+      id: 1,
+      jsonrpc: "2.0",
+      method: "alchemy_getAssetTransfers",
+      params: [{ fromBlock: "0x0", toBlock: "latest", withMetadata: true, order: "desc", maxCount: "0x3e8", ...params, ...(pageKey ? { pageKey } : {}) }],
+    });
+    if (j?.error) throw new FetchError(`alchemy: ${j.error.message || "error"}`);
+    const rows: any[] = j?.result?.transfers || [];
+    out.push(...rows);
+    pageKey = j?.result?.pageKey;
+    const oldest = rows.length ? Date.parse(rows[rows.length - 1]?.metadata?.blockTimestamp) / 1000 : 0;
+    if (!pageKey || oldest < start) break; // newest-first, so once we pass Jan 1 we're done
+  }
+  return out;
+}
+
+export async function alchemyYear(address: string, chain: (typeof EVM_CHAINS)[number], start: number, end: number) {
+  const slug = chain.slug!;
+  const me = address.toLowerCase();
+  const sent = await transfers(slug, { fromAddress: address, category: ["external"], excludeZeroValue: false }, start);
+
+  // One transfer row per transaction hash, inside the year.
+  const byHash = new Map<string, { ts: number; to: string | null; value: number }>();
+  for (const r of sent) {
+    const ts = Math.floor(Date.parse(r?.metadata?.blockTimestamp) / 1000);
+    if (!(ts >= start && ts < end) || String(r.from).toLowerCase() !== me || byHash.has(r.hash)) continue;
+    byHash.set(r.hash, { ts, to: r.to ? String(r.to).toLowerCase() : null, value: Number(r.value || 0) });
+  }
+
+  // Gas: read receipts (batched) for up to MAX_RECEIPTS transactions, average the rest.
+  const hashes = [...byHash.keys()];
+  const fees = new Map<string, number>();
+  const sample = hashes.slice(0, MAX_RECEIPTS);
+  for (let i = 0; i < sample.length && !outOfTime(); i += 100) {
+    const batch = sample.slice(i, i + 100).map((h, k) => ({ id: k, jsonrpc: "2.0", method: "eth_getTransactionReceipt", params: [h] }));
+    const res = await rpc(slug, batch).catch(() => []);
+    for (const item of Array.isArray(res) ? res : []) {
+      const rc = item?.result;
+      if (!rc?.transactionHash) continue;
+      const wei =
+        BigInt(rc.gasUsed || "0x0") * BigInt(rc.effectiveGasPrice || "0x0") + BigInt(rc.l1Fee || "0x0");
+      fees.set(rc.transactionHash, Number(wei) / 1e18);
+    }
+  }
+  const avgFee = fees.size ? [...fees.values()].reduce((a, b) => a + b, 0) / fees.size : 0;
+
+  const txs: Tx[] = hashes.map((h) => {
+    const t = byHash.get(h)!;
+    // A zero-value call is almost always an app interaction; a value transfer may just be a payment.
+    const app = t.to && (t.value === 0 || KNOWN_APPS[t.to]) ? t.to : null;
+    return { chain: chain.id, ts: t.ts, feeNative: fees.get(h) ?? avgFee, app };
+  });
+
+  const mints: Mint[] = [];
+  if (txs.length && !outOfTime()) {
+    const got = await transfers(
+      slug,
+      { fromAddress: "0x0000000000000000000000000000000000000000", toAddress: address, category: ["erc721", "erc1155"], excludeZeroValue: false },
+      start,
+    ).catch(() => []);
+    for (const r of got) {
+      const ts = Math.floor(Date.parse(r?.metadata?.blockTimestamp) / 1000);
+      if (!(ts >= start && ts < end)) continue;
+      const id = r.tokenId ? ` #${BigInt(r.tokenId).toString().slice(0, 8)}` : "";
+      mints.push({ chain: chain.id, ts, name: `${r.asset || "NFT"}${id}` });
+    }
+  }
+  return { txs, mints };
+}
+
 /** Human name for the most used contract, e.g. "UniversalRouter" or "Aerodrome: Router". */
 export async function contractName(chainId: number, address: string): Promise<string | null> {
+  if (KNOWN_APPS[address.toLowerCase()]) return KNOWN_APPS[address.toLowerCase()];
+  if (EVM_CHAINS.find((c) => c.chainId === chainId)?.via !== "blockscout") return null;
   try {
     await throttle();
     const key = cleanKey(process.env.BLOCKSCOUT_API_KEY);
