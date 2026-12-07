@@ -6,22 +6,22 @@ import "@fontsource/archivo/latin-700";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://flightlog.vercel.app";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://onchainreceipts.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
-  title: "Flight Log 2026: your year on X, logged",
+  title: "Receipts 2026: your onchain year in review",
   description:
-    "Type your X handle and get your 2026 as a pilot's flight log: your rank, flights, air miles, co-pilots and highest altitude.",
+    "Paste your wallets and watch your 2026 onchain: every chain, every mint, every dollar of gas, and your onchain personality.",
   openGraph: {
-    title: "Flight Log 2026",
-    description: "Your year on X, logged like a flight. Built by Veteran.",
+    title: "Receipts 2026",
+    description: "Your onchain year in review. The chain keeps receipts.",
     url: SITE,
   },
   twitter: { card: "summary_large_image", creator: "@callmeveteran_" },
 };
 
-export const viewport: Viewport = { themeColor: "#96EEBB" };
+export const viewport: Viewport = { themeColor: "#2b2be8" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
