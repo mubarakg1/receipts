@@ -30,6 +30,13 @@ export interface Mint {
 
 export class FetchError extends Error {}
 
+/** Strips spaces, line breaks and a pasted "?api-key=" URL down to the bare key. */
+export function cleanKey(v: string | undefined): string {
+  const s = (v || "").replace(/\s+/g, "");
+  const m = /api-?key=([^&]+)/i.exec(s);
+  return m ? m[1] : s;
+}
+
 /* ---------- small helpers ---------- */
 
 function sleep(ms: number) {
@@ -67,6 +74,7 @@ async function getJson(url: string, init?: RequestInit, attempt = 0): Promise<an
     await sleep(800 * (attempt + 1));
     return getJson(url, init, attempt + 1);
   }
+  if (res.status === 401 || res.status === 403) throw new FetchError(`auth:${new URL(url).host}`);
   if (!res.ok) throw new FetchError(`${res.status} from ${new URL(url).host}`);
   return res.json();
 }
@@ -117,7 +125,7 @@ export async function prices(): Promise<Record<PriceKey, number>> {
 /* ---------- EVM via Blockscout ---------- */
 
 function bsUrl(chainId: number, params: Record<string, string>) {
-  const key = process.env.BLOCKSCOUT_API_KEY || "";
+  const key = cleanKey(process.env.BLOCKSCOUT_API_KEY);
   return `https://api.blockscout.com/v2/api?${new URLSearchParams({ chain_id: String(chainId), ...params, apikey: key })}`;
 }
 
@@ -184,7 +192,7 @@ export async function evmYear(address: string, chain: (typeof EVM_CHAINS)[number
 export async function contractName(chainId: number, address: string): Promise<string | null> {
   try {
     await throttle();
-    const key = process.env.BLOCKSCOUT_API_KEY || "";
+    const key = cleanKey(process.env.BLOCKSCOUT_API_KEY);
     const j = await getJson(`https://api.blockscout.com/${chainId}/api/v2/addresses/${address}?apikey=${key}`);
     const tag = j?.metadata?.tags?.find((t: any) => t?.tagType === "name" || t?.tagType === "protocol")?.name;
     return tag || j?.name || null;
@@ -198,7 +206,7 @@ export async function contractName(chainId: number, address: string): Promise<st
 const MAX_SOL_PAGES = Number(process.env.MAX_SOL_PAGES || 10);
 
 export async function solanaYear(address: string, start: number, end: number) {
-  const key = process.env.HELIUS_API_KEY || "";
+  const key = cleanKey(process.env.HELIUS_API_KEY);
   const url = `https://mainnet.helius-rpc.com/v1/parsed-events/transaction-history?api-key=${key}`;
   const txs: Tx[] = [];
   const mints: Mint[] = [];
@@ -212,6 +220,7 @@ export async function solanaYear(address: string, start: number, end: number) {
       time: { gte: start, lt: end },
     };
     if (paginationToken) body.paginationToken = paginationToken;
+    if (page > 0) await sleep(400); // stay under the free plan's request rate
     const j = await getJson(url, {
       method: "POST",
       headers: { "content-type": "application/json" },

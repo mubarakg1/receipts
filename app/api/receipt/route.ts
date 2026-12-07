@@ -53,7 +53,12 @@ async function load(wallets: { value: string; kind: "evm" | "solana" | "name" }[
     } else if (process.env.BLOCKSCOUT_API_KEY) {
       for (const chain of EVM_CHAINS) {
         // One chain failing (or not being indexed) should never sink the whole receipt.
-        jobs.push(evmYear(w.value, chain, START, END).catch(() => ({ txs: [], mints: [] })));
+        jobs.push(
+          evmYear(w.value, chain, START, END).catch((e) => {
+            if (String(e?.message).startsWith("auth:")) throw e; // a bad key must not look like "no activity"
+            return { txs: [], mints: [] };
+          }),
+        );
       }
     }
   }
@@ -149,6 +154,10 @@ async function handle(req: NextRequest, list: string, tzRaw: unknown) {
   } catch (e: any) {
     if (e?.message === "names") {
       return NextResponse.json({ error: "We couldn't find the wallets behind those names. Try pasting the addresses." }, { status: 404 });
+    }
+    if (String(e?.message).startsWith("auth:")) {
+      console.error("data provider rejected the API key", e?.message);
+      return NextResponse.json({ error: "The site's data key was rejected. The owner needs to fix it." }, { status: 503 });
     }
     console.error("receipt lookup failed", e);
     return NextResponse.json(
