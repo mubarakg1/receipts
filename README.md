@@ -1,4 +1,4 @@
-# Flight Log 2026
+# Receipts 2026
 
 Your year on X, logged like a flight. Type a handle, get a boarding pass with your pilot rank, flights, air miles, co-pilots and highest altitude. Built by [@callmeveteran_](https://x.com/callmeveteran_).
 
