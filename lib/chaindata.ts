@@ -426,16 +426,28 @@ export async function alchemyYear(address: string, chain: (typeof EVM_CHAINS)[nu
   return { txs, mints, flows };
 }
 
+const PUBLIC_EXPLORERS: Record<number, string> = { 8453: "base.blockscout.com", 137: "polygon.blockscout.com" };
+
 /** Human name for the most used contract, e.g. "UniversalRouter" or "Aerodrome: Router". */
 export async function contractName(chainId: number, address: string): Promise<string | null> {
   if (KNOWN_APPS[address.toLowerCase()]) return KNOWN_APPS[address.toLowerCase()];
-  if (EVM_CHAINS.find((c) => c.chainId === chainId)?.via !== "blockscout") return null;
+  const nameFrom = (j: any) =>
+    j?.metadata?.tags?.find((t: any) => t?.tagType === "name" || t?.tagType === "protocol")?.name || j?.name || null;
+  if (EVM_CHAINS.find((c) => c.chainId === chainId)?.via !== "blockscout") {
+    // Base and Polygon aren't on Blockscout's free API plan, but their free public explorers still name contracts.
+    const host = PUBLIC_EXPLORERS[chainId];
+    if (!host) return null;
+    try {
+      return nameFrom(await getJson(`https://${host}/api/v2/addresses/${address}`));
+    } catch {
+      return null;
+    }
+  }
   try {
     await throttle();
     const key = cleanKey(process.env.BLOCKSCOUT_API_KEY);
     const j = await getJson(`https://api.blockscout.com/${chainId}/api/v2/addresses/${address}?apikey=${key}`);
-    const tag = j?.metadata?.tags?.find((t: any) => t?.tagType === "name" || t?.tagType === "protocol")?.name;
-    return tag || j?.name || null;
+    return nameFrom(j);
   } catch {
     return null;
   }
@@ -590,9 +602,16 @@ export function buildReceipt(input: {
   const peakHour = hourCount.reduce((bi, v, i, a) => (v > a[bi] ? i : bi), 0);
 
   const apps = [...appCount.entries()].sort((a, b) => b[1] - a[1]);
-  const [topKey, topN] = apps[0] || ["", 0];
+  const hasName = ([k]: [string, number]) => {
+    const raw = k.split(":").slice(1).join(":");
+    return !!appNames[k] || !!KNOWN_APPS[raw] || !raw.startsWith("0x");
+  };
+  // Prefer the busiest app we can actually name, if it was used at least 30% as much as the top contract.
+  const named = apps.find(hasName);
+  const pick = apps[0] && !hasName(apps[0]) && named && named[1] >= apps[0][1] * 0.3 ? named : apps[0];
+  const [topKey, topN] = pick || ["", 0];
   const topRaw = topKey.split(":").slice(1).join(":");
-  const topApp = appNames[topKey] || (topRaw.startsWith("0x") ? `${topRaw.slice(0, 6)}…${topRaw.slice(-4)}` : pretty(topRaw)) || "None";
+  const topApp = appNames[topKey] || KNOWN_APPS[topRaw] || (topRaw.startsWith("0x") ? `${topRaw.slice(0, 6)}…${topRaw.slice(-4)}` : pretty(topRaw)) || "None";
 
   const bestMint = mints.length
     ? (() => {

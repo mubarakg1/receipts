@@ -84,16 +84,19 @@ async function load(wallets: { value: string; kind: "evm" | "solana" | "name" }[
   // Name the most-used EVM contract.
   const counts = new Map<string, number>();
   for (const t of txs) if (t.app) counts.set(`${t.chain}:${t.app}`, (counts.get(`${t.chain}:${t.app}`) || 0) + 1);
+  // Name the three most-used contracts; the receipt shows the busiest one that has a real name.
   const appNames: Record<string, string> = {};
-  const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-  if (top) {
-    const [chainId, addr] = top.split(":");
-    const chain = EVM_CHAINS.find((c) => c.id === chainId);
-    if (chain && addr.startsWith("0x")) {
-      const name = await contractName(chain.chainId, addr);
-      if (name) appNames[top] = name;
-    }
-  }
+  const topKeys = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
+  await Promise.all(
+    topKeys.map(async (key) => {
+      const [chainId, addr] = key.split(":");
+      const chain = EVM_CHAINS.find((c) => c.id === chainId);
+      if (chain && addr.startsWith("0x")) {
+        const name = await contractName(chain.chainId, addr);
+        if (name) appNames[key] = name;
+      }
+    }),
+  );
   return { txs, mints, flows, own, appNames, walletCount: unique.length };
 }
 

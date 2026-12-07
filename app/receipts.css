@@ -280,7 +280,7 @@ body:has(.rc-stage) { background: #17122b; }
 .st-replay { margin-top: 10px; background: none; border: 0; color: inherit; font-weight: 600; text-decoration: underline; font-size: 14px; }
 
 /* ---------- Receipt card (exported) ---------- */
-.rc-frame { width: 540px; padding: 26px 40px; background: var(--blue); }
+.rc-frame { width: 540px; padding: 19px 40px; background: var(--blue); }
 .rc-paper {
   position: relative;
   background: var(--white);
@@ -340,7 +340,7 @@ body:has(.rc-stage) { background: #17122b; }
 .rc-code { display: flex; justify-content: center; gap: 2px; height: 36px; margin: 12px 0 6px; }
 .rc-code b { display: block; background: var(--ink); }
 .rc-thanks { text-align: center; margin: 0; font-size: 13px; font-weight: 600; }
-.rc-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 11px; opacity: 0.75; white-space: nowrap; }
+.rc-foot { display: flex; flex-direction: column; align-items: center; gap: 1px; margin-top: 8px; font-size: 11px; opacity: 0.75; text-align: center; }
 
 /* Desktop: shrink the card fan on shorter screens so the page always fits in one screen */
 @media (min-width: 1001px) and (max-height: 860px) { .pv { --pv-s: 0.88; } }
