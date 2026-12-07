@@ -52,8 +52,7 @@ export default function Home() {
        <div className="rc-hero-copy">
         <h1>2026 left receipts.</h1>
         <p className="rc-lede">
-          Paste every wallet you used this year. We read the whole year back to you: every chain, every mint, every
-          dollar of gas, and the app you couldn&apos;t leave.
+          Paste your wallets. Get your whole year back: every chain, every mint, every dollar of gas.
         </p>
         <form
           className="rc-form"
@@ -80,20 +79,20 @@ export default function Home() {
             }
           }}
         >
-          <label htmlFor="w">Wallet addresses or ENS / .sol names, one per line</label>
+          <label htmlFor="w">Your wallets: EVM, Solana, ENS or .sol, one per line</label>
           <textarea
             id="w"
-            rows={5}
+            rows={3}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={"0x…\nname.eth\nSolana address"}
+            placeholder={"Paste wallets, one per line\n0x…  name.eth  Solana address"}
             spellCheck={false}
             autoComplete="off"
           />
           <div className="rc-form-row">
             <span className="rc-count" aria-live="polite">
               {wallets.length === 0
-                ? "EVM and Solana, up to 10 wallets"
+                ? "Up to 10 wallets"
                 : `${wallets.length} wallet${wallets.length === 1 ? "" : "s"} ready`}
             </span>
             <button type="submit" className="btn-solid" disabled={!wallets.length || loading}>
@@ -112,8 +111,7 @@ export default function Home() {
             </p>
           )}
           <p className="rc-fine">
-            Read-only. No wallet connection, no signatures, and your addresses are never shown on your receipt or
-            stored.
+            Read-only. No connecting, no signing, nothing stored.
           </p>
           <button
             type="button"
