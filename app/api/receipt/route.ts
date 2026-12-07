@@ -10,6 +10,8 @@ import {
   solanaYear,
   type Mint,
   type Tx,
+  debugLog,
+  setDebug,
 } from "@/lib/chaindata";
 
 export const runtime = "nodejs";
@@ -166,5 +168,18 @@ export async function POST(req: NextRequest) {
 // Off by default, so wallet addresses never land in URL logs on the live site.
 export async function GET(req: NextRequest) {
   if (process.env.ALLOW_GET_TEST !== "1") return NextResponse.json({ error: "Use POST." }, { status: 405 });
+  if (req.nextUrl.searchParams.get("debug") === "1") {
+    // Runs the lookup fresh and returns the raw service replies instead of a receipt.
+    setDebug(true);
+    try {
+      const wallets = parseWallets(req.nextUrl.searchParams.get("w") || "");
+      const raw = await load(wallets);
+      return NextResponse.json({ txs: raw.txs.length, mints: raw.mints.length, calls: debugLog });
+    } catch (e: any) {
+      return NextResponse.json({ error: String(e?.message || e), calls: debugLog });
+    } finally {
+      setDebug(false);
+    }
+  }
   return handle(req, req.nextUrl.searchParams.get("w") || "", req.nextUrl.searchParams.get("tz"));
 }

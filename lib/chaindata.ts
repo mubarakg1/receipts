@@ -45,8 +45,24 @@ async function throttle(minGapMs = 220) {
   if (wait) await sleep(wait);
 }
 
+/** Raw replies from the data services, collected only when debugging a deployment. */
+export const debugLog: { url: string; status: number; body: string }[] = [];
+export let debugOn = false;
+export function setDebug(on: boolean) {
+  debugOn = on;
+  debugLog.length = 0;
+}
+
 async function getJson(url: string, init?: RequestInit, attempt = 0): Promise<any> {
   const res = await fetch(url, { ...init, cache: "no-store" });
+  if (debugOn) {
+    const text = await res.clone().text();
+    debugLog.push({
+      url: url.replace(/(apikey|api-key)=[^&]+/g, "$1=***"),
+      status: res.status,
+      body: (init?.body ? `REQ ${String(init.body).slice(0, 300)} | RES ` : "") + text.slice(0, 700),
+    });
+  }
   if ((res.status === 429 || res.status >= 500) && attempt < 2) {
     await sleep(800 * (attempt + 1));
     return getJson(url, init, attempt + 1);
