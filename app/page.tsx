@@ -5,11 +5,13 @@ import "@fontsource/ibm-plex-mono/latin-600.css";
 import "./receipts.css";
 import { useRef, useState } from "react";
 import Story from "./Story";
-import { parseWallets, sampleReceipt, type Receipt } from "@/lib/receipts";
+import { parseWallets, type Receipt } from "@/lib/receipts";
 
 export default function Home() {
   const [text, setText] = useState("");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const wallets = parseWallets(text);
   const audio = useRef<HTMLAudioElement | null>(null);
 
@@ -54,11 +56,27 @@ export default function Home() {
         </p>
         <form
           className="rc-form"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
-            if (!wallets.length) return;
+            if (!wallets.length || loading) return;
             startMusic();
-            setReceipt(sampleReceipt(wallets, 2026));
+            setError("");
+            setLoading(true);
+            try {
+              const res = await fetch("/api/receipt", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ wallets: wallets.map((w) => w.value), tz: -new Date().getTimezoneOffset() }),
+              });
+              const json = await res.json();
+              if (!res.ok) throw new Error(json.error || "Something went wrong. Try again.");
+              setReceipt(json);
+            } catch (err: any) {
+              audio.current?.pause();
+              setError(err.message || "Something went wrong. Try again.");
+            } finally {
+              setLoading(false);
+            }
           }}
         >
           <label htmlFor="w">Wallet addresses or ENS / .sol names, one per line</label>
@@ -77,10 +95,21 @@ export default function Home() {
                 ? "EVM and Solana, up to 10 wallets"
                 : `${wallets.length} wallet${wallets.length === 1 ? "" : "s"} ready`}
             </span>
-            <button type="submit" className="btn-solid" disabled={!wallets.length}>
-              Read my receipts
+            <button type="submit" className="btn-solid" disabled={!wallets.length || loading}>
+              {loading ? "Reading the chain…" : "Read my receipts"}
             </button>
           </div>
+          {loading && (
+            <p className="rc-loading" aria-live="polite">
+              Pulling every transaction from {wallets.length} wallet{wallets.length === 1 ? "" : "s"} across 7 chains.
+              This takes 10 to 30 seconds.
+            </p>
+          )}
+          {error && (
+            <p className="rc-error" role="alert">
+              {error}
+            </p>
+          )}
           <p className="rc-fine">
             Read-only. No wallet connection, no signatures, and your addresses are never shown on your receipt or
             stored.

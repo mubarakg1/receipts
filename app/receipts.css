@@ -47,6 +47,8 @@ body:has(.rc-root) { background: #2b2be8; }
 .rc-form textarea:focus { outline: 3px solid var(--yellow); }
 .rc-form-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 14px; flex-wrap: wrap; }
 .rc-count { font-family: var(--mono); font-size: 14px; }
+.rc-loading { font-family: var(--mono); font-size: 14px; margin: 14px 0 0; }
+.rc-error { background: var(--yellow); color: var(--ink); font-weight: 600; border-radius: 12px; padding: 12px 14px; margin: 14px 0 0; }
 .rc-fine { font-size: 14px; line-height: 1.45; opacity: 0.85; margin: 16px 0 0; max-width: 48ch; }
 .rc-sitefoot { max-width: 760px; margin: 0 auto; padding: 0 28px 28px; font-size: 14px; opacity: 0.8; }
 
