@@ -17,20 +17,41 @@ export default function Home() {
   const wallets = parseWallets(text);
   const audio = useRef<HTMLAudioElement | null>(null);
 
-  // Started inside the click so browsers allow the sound to play.
-  function startMusic() {
+  function getAudio() {
     if (!audio.current) {
       audio.current = new Audio("/reels.mp3");
       audio.current.loop = true;
       audio.current.volume = 0.8;
+      audio.current.preload = "auto";
     }
+    return audio.current;
+  }
+
+  /** Phones only allow sound after a tap. This unlocks it during the tap without playing anything audible. */
+  function unlockMusic() {
+    const a = getAudio();
+    a.dataset.started = "";
+    a.muted = true;
+    a.play()
+      .then(() => {
+        if (a.dataset.started) return; // the reels already started the song
+        a.pause();
+        a.currentTime = 0;
+      })
+      .catch(() => {});
+  }
+
+  /** Starts the song from the top, used when the reels begin. */
+  function startMusic() {
+    const a = getAudio();
     let muted = false;
     try {
       muted = localStorage.getItem("receipts-muted") === "1";
     } catch {}
-    audio.current.muted = muted;
-    audio.current.currentTime = 0;
-    audio.current.play().catch(() => {});
+    a.dataset.started = "1";
+    a.muted = muted;
+    a.currentTime = 0;
+    a.play().catch(() => {});
   }
 
   if (loading) {
@@ -41,6 +62,7 @@ export default function Home() {
           walletCount={wallets.length}
           done={!!pending}
           onFinished={() => {
+            startMusic(); // the song drops with the first reel, not during the wait
             setReceipt(pending);
             setPending(null);
             setLoading(false);
@@ -81,7 +103,7 @@ export default function Home() {
           onSubmit={async (e) => {
             e.preventDefault();
             if (!wallets.length || loading) return;
-            startMusic();
+            unlockMusic();
             setError("");
             setLoading(true);
             try {
