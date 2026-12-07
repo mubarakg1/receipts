@@ -12,6 +12,7 @@ import {
   type Tx,
   debugLog,
   setDebug,
+  setDeadline,
 } from "@/lib/chaindata";
 
 export const runtime = "nodejs";
@@ -39,6 +40,7 @@ function receiptNo(key: string) {
 }
 
 async function load(wallets: { value: string; kind: "evm" | "solana" | "name" }[]): Promise<Raw> {
+  setDeadline(Number(process.env.LOOKUP_BUDGET_MS || 40000));
   // Resolve ENS / .sol names to addresses first.
   const resolved = (
     await Promise.all(wallets.map((w) => (w.kind === "name" ? resolveName(w.value) : Promise.resolve(w))))
@@ -182,8 +184,14 @@ export async function GET(req: NextRequest) {
     setDebug(true);
     try {
       const wallets = parseWallets(req.nextUrl.searchParams.get("w") || "");
+      const t0 = Date.now();
       const raw = await load(wallets);
-      return NextResponse.json({ txs: raw.txs.length, mints: raw.mints.length, calls: debugLog });
+      return NextResponse.json({
+        ms: Date.now() - t0,
+        txs: raw.txs.length,
+        mints: raw.mints.length,
+        calls: debugLog.map((c) => ({ ...c, body: c.body.slice(0, 160) })),
+      });
     } catch (e: any) {
       return NextResponse.json({ error: String(e?.message || e), calls: debugLog });
     } finally {

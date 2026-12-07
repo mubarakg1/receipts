@@ -60,8 +60,17 @@ export function setDebug(on: boolean) {
   debugLog.length = 0;
 }
 
+/** Wall-clock budget for one lookup, so a huge wallet can't run past the server's time limit. */
+let deadline = Infinity;
+export function setDeadline(msFromNow: number) {
+  deadline = Date.now() + msFromNow;
+}
+export const outOfTime = () => Date.now() > deadline;
+
 async function getJson(url: string, init?: RequestInit, attempt = 0): Promise<any> {
-  const res = await fetch(url, { ...init, cache: "no-store" });
+  if (outOfTime()) throw new FetchError("timeout");
+  const left = Math.max(1000, Math.min(15000, deadline - Date.now()));
+  const res = await fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(left) });
   if (debugOn) {
     const text = await res.clone().text();
     debugLog.push({
@@ -143,6 +152,7 @@ export async function evmYear(address: string, chain: (typeof EVM_CHAINS)[number
   const txs: Tx[] = [];
   const me = address.toLowerCase();
   for (let page = 1; page <= MAX_TX_PAGES; page++) {
+    if (page > 1 && outOfTime()) break;
     const rows = await bs(chain.chainId, {
       module: "account",
       action: "txlist",
@@ -165,7 +175,7 @@ export async function evmYear(address: string, chain: (typeof EVM_CHAINS)[number
   }
 
   const mints: Mint[] = [];
-  if (txs.length) {
+  if (txs.length && !outOfTime()) {
     for (const action of ["tokennfttx", "token1155tx"]) {
       const rows = await bs(chain.chainId, {
         module: "account",
@@ -213,6 +223,7 @@ export async function solanaYear(address: string, start: number, end: number) {
   let paginationToken: string | undefined;
 
   for (let page = 0; page < MAX_SOL_PAGES; page++) {
+    if (page > 0 && outOfTime()) break;
     const body: Record<string, unknown> = {
       address,
       limit: 100,
@@ -221,11 +232,17 @@ export async function solanaYear(address: string, start: number, end: number) {
     };
     if (paginationToken) body.paginationToken = paginationToken;
     if (page > 0) await sleep(400); // stay under the free plan's request rate
-    const j = await getJson(url, {
+    let j: any;
+    try {
+      j = await getJson(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
     });
+    } catch (e: any) {
+      if (page === 0 || String(e?.message).startsWith("auth:")) throw e;
+      break; // keep the pages already read
+    }
     for (const item of j?.data || []) {
       const p = item?.parsed;
       if (!p || item.parserStatus !== "OK") continue;
