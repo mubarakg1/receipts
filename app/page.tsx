@@ -5,7 +5,7 @@ import "@fontsource/ibm-plex-mono/latin-600.css";
 import "./receipts.css";
 import { useRef, useState } from "react";
 import Story from "./Story";
-import { parseWallets, type Receipt } from "@/lib/receipts";
+import { parseWallets, sampleReceipt, type Receipt } from "@/lib/receipts";
 
 export default function Home() {
   const [text, setText] = useState("");
@@ -49,6 +49,7 @@ export default function Home() {
   return (
     <main className="rc-root">
       <section className="rc-hero">
+       <div className="rc-hero-copy">
         <h1>2026 left receipts.</h1>
         <p className="rc-lede">
           Paste every wallet you used this year. We read the whole year back to you: every chain, every mint, every
@@ -114,9 +115,61 @@ export default function Home() {
             Read-only. No wallet connection, no signatures, and your addresses are never shown on your receipt or
             stored.
           </p>
+          <button
+            type="button"
+            className="rc-example"
+            onClick={() => {
+              startMusic();
+              setReceipt(sampleReceipt([{ value: "example.eth", kind: "name" }], 2026));
+            }}
+          >
+            Watch an example first
+          </button>
         </form>
+       </div>
+        <Preview />
       </section>
       <footer className="rc-sitefoot">Built by @callmeveteran_</footer>
     </main>
+  );
+}
+
+/** A fanned stack of sample slides, so people see what they get before pasting anything. */
+function Preview() {
+  return (
+    <div className="pv" aria-hidden>
+      <div className="pv-card pv-receipt">
+        <span className="pv-logo">Receipts</span>
+        <span className="pv-line"><span>Transactions</span><i /><b>1,284</b></span>
+        <span className="pv-line"><span>Chains</span><i /><b>5</b></span>
+        <span className="pv-line"><span>Gas paid</span><i /><b>$412</b></span>
+        <span className="pv-line"><span>NFTs minted</span><i /><b>23</b></span>
+        <span className="pv-line"><span>Top app</span><i /><b>Uniswap</b></span>
+        <span className="pv-code">
+          {Array.from({ length: 30 }, (_, i) => (
+            <em key={i} style={{ width: 1 + ((i * 7) % 4) }} />
+          ))}
+        </span>
+      </div>
+      <div className="pv-card pv-orange">
+        <span className="pv-bars"><i className="on" /><i className="on" /><i /><i /><i /></span>
+        <span className="pv-small">You signed</span>
+        <span className="pv-num">1,284</span>
+        <span className="pv-small">transactions this year.</span>
+      </div>
+      <div className="pv-card pv-lilac">
+        <span className="pv-bars"><i className="on" /><i className="on" /><i className="on" /><i /><i /></span>
+        <span className="pv-small">You touched</span>
+        <span className="pv-big">5 chains.</span>
+        <span className="pv-chain"><span>Base</span><b style={{ width: "92%" }} /></span>
+        <span className="pv-chain"><span>Solana</span><b style={{ width: "64%" }} /></span>
+        <span className="pv-chain"><span>Ethereum</span><b style={{ width: "38%" }} /></span>
+      </div>
+      <div className="pv-card pv-ink">
+        <span className="pv-bars"><i className="on" /><i className="on" /><i className="on" /><i className="on" /><i /></span>
+        <span className="pv-small">Your onchain personality</span>
+        <span className="pv-big">Chain Hopper</span>
+      </div>
+    </div>
   );
 }
