@@ -173,7 +173,44 @@ function buildSlides(r: Receipt): Slide[] {
   return list;
 }
 
-export default function Story({ r, onRestart }: { r: Receipt; onRestart: () => void }) {
+function SoundIcon({ off }: { off: boolean }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" />
+      {off ? (
+        <path d="M17 9l5 6M22 9l-5 6" />
+      ) : (
+        <>
+          <path d="M16.5 8.5a5 5 0 0 1 0 7" />
+          <path d="M19.5 5.5a9 9 0 0 1 0 13" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+export default function Story({
+  r,
+  audio,
+  onRestart,
+}: {
+  r: Receipt;
+  audio: React.MutableRefObject<HTMLAudioElement | null>;
+  onRestart: () => void;
+}) {
+  const [muted, setMuted] = useState(() => !!audio.current?.muted);
+  function toggleSound() {
+    const a = audio.current;
+    const next = !muted;
+    setMuted(next);
+    if (a) {
+      a.muted = next;
+      if (!next && a.paused) a.play().catch(() => {});
+    }
+    try {
+      localStorage.setItem("receipts-muted", next ? "1" : "0");
+    } catch {}
+  }
   const slides = buildSlides(r);
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -259,9 +296,21 @@ export default function Story({ r, onRestart }: { r: Receipt; onRestart: () => v
       </div>
       <div className="st-top">
         <span className="st-brand">Receipts {r.year}</span>
-        <button className="st-close" onClick={onRestart} aria-label="Close and start over">
-          ✕
-        </button>
+        <span className="st-controls">
+          <button
+            className="st-icon"
+            onClick={toggleSound}
+            aria-label={muted ? "Turn sound on" : "Turn sound off"}
+            aria-pressed={muted}
+          >
+            <SoundIcon off={muted} />
+          </button>
+          <button className="st-icon" onClick={onRestart} aria-label="Close and start over">
+            <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </span>
       </div>
 
       {s.final ? (
@@ -280,7 +329,16 @@ export default function Story({ r, onRestart }: { r: Receipt; onRestart: () => v
               {saving ? "Saving…" : "Save image"}
             </button>
           </div>
-          <button className="st-replay" onClick={() => setI(0)}>
+          <button
+            className="st-replay"
+            onClick={() => {
+              if (audio.current) {
+                audio.current.currentTime = 0;
+                if (!muted) audio.current.play().catch(() => {});
+              }
+              setI(0);
+            }}
+          >
             Watch again
           </button>
         </div>
