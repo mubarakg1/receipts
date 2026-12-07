@@ -5,6 +5,7 @@ import "@fontsource/ibm-plex-mono/latin-600.css";
 import "./receipts.css";
 import { useRef, useState } from "react";
 import Story from "./Story";
+import Loading from "./Loading";
 import { parseWallets, sampleReceipt, type Receipt } from "@/lib/receipts";
 
 export default function Home() {
@@ -12,6 +13,7 @@ export default function Home() {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [pending, setPending] = useState<Receipt | null>(null);
   const wallets = parseWallets(text);
   const audio = useRef<HTMLAudioElement | null>(null);
 
@@ -31,6 +33,23 @@ export default function Home() {
     audio.current.play().catch(() => {});
   }
 
+  if (loading) {
+    return (
+      <main className="rc-root rc-loadstage">
+        <Backdrop />
+        <Loading
+          walletCount={wallets.length}
+          done={!!pending}
+          onFinished={() => {
+            setReceipt(pending);
+            setPending(null);
+            setLoading(false);
+          }}
+        />
+      </main>
+    );
+  }
+
   if (receipt) {
     return (
       <main className="rc-root rc-stage">
@@ -48,9 +67,12 @@ export default function Home() {
 
   return (
     <main className="rc-root">
+      <Backdrop />
       <section className="rc-hero">
        <div className="rc-hero-copy">
-        <h1>2026 left receipts.</h1>
+        <h1>
+          Your 2026 wallets, <span className="rc-h1-pop">wrapped.</span>
+        </h1>
         <p className="rc-lede">
           Paste your wallets. Get your whole year back: every chain, every mint, every dollar of gas.
         </p>
@@ -70,41 +92,34 @@ export default function Home() {
               });
               const json = await res.json();
               if (!res.ok) throw new Error(json.error || "Something went wrong. Try again.");
-              setReceipt(json);
+              setPending(json); // the loading screen finishes its print, then hands over
             } catch (err: any) {
               audio.current?.pause();
               setError(err.message || "Something went wrong. Try again.");
-            } finally {
               setLoading(false);
             }
           }}
         >
-          <label htmlFor="w">Your wallets: EVM, Solana, ENS or .sol, one per line</label>
+          <label htmlFor="w">Your wallets</label>
           <textarea
             id="w"
             rows={3}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={"Paste wallets, one per line\n0x…  name.eth  Solana address"}
+            placeholder="Paste your wallet addresses, one per line"
             spellCheck={false}
             autoComplete="off"
           />
           <div className="rc-form-row">
             <span className="rc-count" aria-live="polite">
               {wallets.length === 0
-                ? "Up to 10 wallets"
+                ? "EVM and Solana, up to 10"
                 : `${wallets.length} wallet${wallets.length === 1 ? "" : "s"} ready`}
             </span>
             <button type="submit" className="btn-solid" disabled={!wallets.length || loading}>
               {loading ? "Reading the chain…" : "Read my receipts"}
             </button>
           </div>
-          {loading && (
-            <p className="rc-loading" aria-live="polite">
-              Pulling every transaction from {wallets.length} wallet{wallets.length === 1 ? "" : "s"} across 6 chains.
-              This takes 10 to 30 seconds.
-            </p>
-          )}
           {error && (
             <p className="rc-error" role="alert">
               {error}
@@ -133,27 +148,9 @@ export default function Home() {
 }
 
 /** A fanned stack of sample slides, so people see what they get before pasting anything. */
-const TAPE =
-  "TRANSACTIONS ........ 1,284   MONEY IN ........ $48,210   GAS PAID ........ $412   CHAINS ........ 5   NFTS MINTED ........ 23   TOP APP ........ UNISWAP   ** THE CHAIN KEEPS RECEIPTS **   ";
-
-/** A strip of receipt paper that scrolls endlessly behind the preview. */
-function Tape({ className, reverse }: { className: string; reverse?: boolean }) {
-  return (
-    <div className={`tape ${className}`}>
-      <div className={`tape-run${reverse ? " tape-rev" : ""}`}>
-        <span>{TAPE.repeat(3)}</span>
-        <span>{TAPE.repeat(3)}</span>
-      </div>
-    </div>
-  );
-}
-
 function Preview() {
   return (
     <div className="pv" aria-hidden>
-      <div className="pv-glow" />
-      <Tape className="tape-a" />
-      <Tape className="tape-b" reverse />
       <div className="pv-card pv-receipt">
         <span className="pv-logo">Receipts</span>
         <span className="pv-line"><span>Transactions</span><i /><b>1,284</b></span>
@@ -186,6 +183,20 @@ function Preview() {
         <span className="pv-small">Your onchain personality</span>
         <span className="pv-big">Chain Hopper</span>
       </div>
+    </div>
+  );
+}
+
+/** Slowly drifting colour fields behind everything, with film grain on top. */
+function Backdrop() {
+  return (
+    <div className="bd" aria-hidden>
+      <i className="bd-a" />
+      <i className="bd-b" />
+      <i className="bd-c" />
+      <i className="bd-d" />
+      <i className="bd-e" />
+      <span className="bd-grain" />
     </div>
   );
 }
