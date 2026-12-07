@@ -15,6 +15,9 @@ export const EVM_CHAINS: { id: ChainId; chainId: number; native: PriceKey; via: 
 /** Well-known contracts, so the "app you couldn't leave" reads as a name instead of an address. */
 export const KNOWN_APPS: Record<string, string> = {
   "0x3fc91a3afd70395cd496c647d5a6cc9d4b2b7fad": "Uniswap",
+  "0x7a250d5630b4cf539739df2c5dacb4c659f2488d": "Uniswap",
+  "0xe592427a0aece92de3edee1f18e0157c05861564": "Uniswap",
+  "0x68b3465833fb72a70ecdf485e0e4c7bd8665fc45": "Uniswap",
   "0x66a9893cc07d91d95644aedd05d03f95e1dba8af": "Uniswap",
   "0x6ff5693b99212da76ad316178a184ab56d299b43": "Uniswap",
   "0x0000000000000068f116a894984e2db1123eb395": "OpenSea",
