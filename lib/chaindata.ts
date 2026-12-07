@@ -163,6 +163,7 @@ const MAX_TX_PAGES = Number(process.env.MAX_TX_PAGES || 3);
 
 export async function evmYear(address: string, chain: (typeof EVM_CHAINS)[number], start: number, end: number) {
   const txs: Tx[] = [];
+  const sentHashes = new Set<string>();
   const me = address.toLowerCase();
   for (let page = 1; page <= MAX_TX_PAGES; page++) {
     if (page > 1 && outOfTime()) break;
@@ -183,6 +184,7 @@ export async function evmYear(address: string, chain: (typeof EVM_CHAINS)[number
       const fee = (Number(r.gasUsed) * Number(r.gasPrice)) / 1e18;
       const isCall = r.input && r.input !== "0x" && r.to;
       txs.push({ chain: chain.id, ts, feeNative: isFinite(fee) ? fee : 0, app: isCall ? String(r.to).toLowerCase() : null });
+      if (r.hash) sentHashes.add(String(r.hash).toLowerCase());
     }
     if (rows.length < 1000) break;
   }
@@ -201,7 +203,9 @@ export async function evmYear(address: string, chain: (typeof EVM_CHAINS)[number
       for (const r of rows) {
         const ts = Number(r.timeStamp);
         if (!(ts >= start && ts < end)) continue;
-        if (String(r.from).toLowerCase() === ZERO && String(r.to).toLowerCase() === me) {
+        // A real mint is one this wallet paid for; NFTs minted *into* it by others (spam airdrops) don't count.
+        const mine = !r.hash || sentHashes.has(String(r.hash).toLowerCase());
+        if (String(r.from).toLowerCase() === ZERO && String(r.to).toLowerCase() === me && mine) {
           const id = r.tokenID ? ` #${String(r.tokenID).slice(0, 8)}` : "";
           mints.push({ chain: chain.id, ts, name: `${r.tokenName || r.tokenSymbol || "Unnamed NFT"}${id}` });
         }
@@ -296,6 +300,7 @@ export async function alchemyYear(address: string, chain: (typeof EVM_CHAINS)[nu
     for (const r of got) {
       const ts = Math.floor(Date.parse(r?.metadata?.blockTimestamp) / 1000);
       if (!(ts >= start && ts < end)) continue;
+      if (!byHash.has(r.hash)) continue; // minted into the wallet by someone else
       const id = r.tokenId ? ` #${BigInt(r.tokenId).toString().slice(0, 8)}` : "";
       mints.push({ chain: chain.id, ts, name: `${r.asset || "NFT"}${id}` });
     }

@@ -94,7 +94,7 @@ async function load(wallets: { value: string; kind: "evm" | "solana" | "name" }[
   return { txs, mints, appNames, walletCount: unique.length };
 }
 
-async function handle(req: NextRequest, list: string, tzRaw: unknown) {
+async function handle(req: NextRequest, list: string, tzRaw: unknown, budgetMs?: number) {
   const tz = Math.max(-840, Math.min(840, Number(tzRaw) || 0));
   const wallets = parseWallets(list);
   if (!wallets.length) {
@@ -134,7 +134,7 @@ async function handle(req: NextRequest, list: string, tzRaw: unknown) {
       let p = inflight.get(key);
       if (!p) {
         used++;
-        p = load(wallets);
+        p = load(wallets, budgetMs);
         inflight.set(key, p);
       }
       try {
@@ -209,5 +209,6 @@ export async function GET(req: NextRequest) {
       setDebug(false);
     }
   }
-  return handle(req, req.nextUrl.searchParams.get("w") || "", req.nextUrl.searchParams.get("tz"));
+  const budget = Number(req.nextUrl.searchParams.get("budget")) || undefined;
+  return handle(req, req.nextUrl.searchParams.get("w") || "", req.nextUrl.searchParams.get("tz"), budget);
 }
