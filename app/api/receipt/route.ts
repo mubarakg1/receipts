@@ -39,8 +39,8 @@ function receiptNo(key: string) {
   return String(100000 + (h % 900000));
 }
 
-async function load(wallets: { value: string; kind: "evm" | "solana" | "name" }[]): Promise<Raw> {
-  setDeadline(Number(process.env.LOOKUP_BUDGET_MS || 40000));
+async function load(wallets: { value: string; kind: "evm" | "solana" | "name" }[], budgetMs?: number): Promise<Raw> {
+  setDeadline(budgetMs || Number(process.env.LOOKUP_BUDGET_MS || 40000));
   // Resolve ENS / .sol names to addresses first.
   const resolved = (
     await Promise.all(wallets.map((w) => (w.kind === "name" ? resolveName(w.value) : Promise.resolve(w))))
@@ -185,7 +185,8 @@ export async function GET(req: NextRequest) {
     try {
       const wallets = parseWallets(req.nextUrl.searchParams.get("w") || "");
       const t0 = Date.now();
-      const raw = await load(wallets);
+      const budget = Number(req.nextUrl.searchParams.get("budget")) || undefined;
+      const raw = await load(wallets, budget);
       return NextResponse.json({
         ms: Date.now() - t0,
         txs: raw.txs.length,
