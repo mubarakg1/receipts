@@ -38,6 +38,47 @@ export interface Tx {
   app: string | null; // contract address (EVM) or protocol/program name (Solana)
 }
 
+/** Money moving in or out of a wallet. Only native coins and official dollar stablecoins are counted. */
+export interface Flow {
+  chain: ChainId;
+  ts: number;
+  dir: "in" | "out";
+  asset: PriceKey | "usd";
+  amount: number; // whole coins (or dollars for stablecoins)
+  counterparty: string; // lowercase EVM address or Solana address, used to drop moves between your own wallets
+}
+
+/* Official stablecoin contracts only, so scam tokens that copy the name "USDC" never count as money. */
+export const STABLES: Record<string, Set<string>> = {
+  ethereum: new Set([
+    "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", // USDC
+    "0xdac17f958d2ee523a2206206994597c13d831ec7", // USDT
+    "0x6b175474e89094c44da98b954eedeac495271d0f", // DAI
+  ]),
+  arbitrum: new Set([
+    "0xaf88d065e77c8cc2239327c5edb3a432268e5831", // USDC
+    "0xff970a61a04b1ca14834a43f5de4533ebddb5cc8", // USDC.e
+    "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9", // USDT
+  ]),
+  optimism: new Set([
+    "0x0b2c639c533813f4aa9d7837caf62653d097ff85", // USDC
+    "0x94b008aa00579c1307b0ef2c499ad98a8ce58e58", // USDT
+  ]),
+  base: new Set([
+    "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", // USDC
+    "0xd9aaec86b65d86f6a7b5b1b0c42ffa531710b6ca", // USDbC
+  ]),
+  polygon: new Set([
+    "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359", // USDC
+    "0x2791bca1f2de4661ed88a30c99a7a9449aa84174", // USDC.e
+    "0xc2132d05d31c914a87c6611c10748aeb04b58e8f", // USDT
+  ]),
+};
+const SOL_STABLES = new Set([
+  "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", // USDC
+  "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB", // USDT
+]);
+
 export interface Mint {
   chain: ChainId;
   ts: number;
@@ -166,6 +207,7 @@ const MAX_TX_PAGES = Number(process.env.MAX_TX_PAGES || 3);
 
 export async function evmYear(address: string, chain: (typeof EVM_CHAINS)[number], start: number, end: number) {
   const txs: Tx[] = [];
+  const flows: Flow[] = [];
   const sentHashes = new Set<string>();
   const me = address.toLowerCase();
   for (let page = 1; page <= MAX_TX_PAGES; page++) {
@@ -188,6 +230,10 @@ export async function evmYear(address: string, chain: (typeof EVM_CHAINS)[number
       const isCall = r.input && r.input !== "0x" && r.to;
       txs.push({ chain: chain.id, ts, feeNative: isFinite(fee) ? fee : 0, app: isCall ? String(r.to).toLowerCase() : null });
       if (r.hash) sentHashes.add(String(r.hash).toLowerCase());
+      const v = Number(r.value || 0) / 1e18;
+      if (v > 0 && String(r.isError || "0") === "0" && r.to) {
+        flows.push({ chain: chain.id, ts, dir: "out", asset: chain.native, amount: v, counterparty: String(r.to).toLowerCase() });
+      }
     }
     if (rows.length < 1000) break;
   }
@@ -215,7 +261,48 @@ export async function evmYear(address: string, chain: (typeof EVM_CHAINS)[number
       }
     }
   }
-  return { txs, mints };
+  if (!outOfTime()) {
+    // Native coins received.
+    const incoming = await bs(chain.chainId, {
+      module: "account",
+      action: "txlist",
+      address,
+      filter_by: "to",
+      start_timestamp: String(start),
+      end_timestamp: String(end),
+      sort: "desc",
+      page: "1",
+      offset: "1000",
+    }).catch(() => []);
+    for (const r of incoming) {
+      const ts = Number(r.timeStamp);
+      const v = Number(r.value || 0) / 1e18;
+      if (!(ts >= start && ts < end) || v <= 0 || String(r.to).toLowerCase() !== me || String(r.isError || "0") !== "0") continue;
+      flows.push({ chain: chain.id, ts, dir: "in", asset: chain.native, amount: v, counterparty: String(r.from).toLowerCase() });
+    }
+  }
+  const stables = STABLES[chain.id];
+  if (stables && !outOfTime()) {
+    const rows = await bs(chain.chainId, {
+      module: "account",
+      action: "tokentx",
+      address,
+      sort: "desc",
+      page: "1",
+      offset: "1000",
+    }).catch(() => []);
+    for (const r of rows) {
+      const ts = Number(r.timeStamp);
+      if (!(ts >= start && ts < end) || !stables.has(String(r.contractAddress).toLowerCase())) continue;
+      const amount = Number(r.value || 0) / Math.pow(10, Number(r.tokenDecimal || 6));
+      if (!(amount > 0)) continue;
+      const from = String(r.from).toLowerCase();
+      const to = String(r.to).toLowerCase();
+      if (to === me) flows.push({ chain: chain.id, ts, dir: "in", asset: "usd", amount, counterparty: from });
+      else if (from === me) flows.push({ chain: chain.id, ts, dir: "out", asset: "usd", amount, counterparty: to });
+    }
+  }
+  return { txs, mints, flows };
 }
 
 /* ---------- Base and Polygon via Alchemy ---------- */
@@ -262,11 +349,15 @@ export async function alchemyYear(address: string, chain: (typeof EVM_CHAINS)[nu
   const sent = await transfers(slug, { fromAddress: address, category: ["external"], excludeZeroValue: false }, start);
 
   // One transfer row per transaction hash, inside the year.
+  const flows: Flow[] = [];
   const byHash = new Map<string, { ts: number; to: string | null; value: number }>();
   for (const r of sent) {
     const ts = Math.floor(Date.parse(r?.metadata?.blockTimestamp) / 1000);
     if (!(ts >= start && ts < end) || String(r.from).toLowerCase() !== me || byHash.has(r.hash)) continue;
     byHash.set(r.hash, { ts, to: r.to ? String(r.to).toLowerCase() : null, value: Number(r.value || 0) });
+    if (Number(r.value || 0) > 0 && r.to) {
+      flows.push({ chain: chain.id, ts, dir: "out", asset: chain.native, amount: Number(r.value), counterparty: String(r.to).toLowerCase() });
+    }
   }
 
   // Gas: read receipts (batched) for up to MAX_RECEIPTS transactions, average the rest.
@@ -308,7 +399,31 @@ export async function alchemyYear(address: string, chain: (typeof EVM_CHAINS)[nu
       mints.push({ chain: chain.id, ts, name: `${r.asset || "NFT"}${id}` });
     }
   }
-  return { txs, mints };
+  if (!outOfTime()) {
+    const stableList = [...(STABLES[chain.id] || [])];
+    const [nativeIn, stableIn, stableOut] = await Promise.all([
+      transfers(slug, { toAddress: address, category: ["external"], excludeZeroValue: true }, start).catch(() => []),
+      stableList.length
+        ? transfers(slug, { toAddress: address, category: ["erc20"], contractAddresses: stableList, excludeZeroValue: true }, start).catch(() => [])
+        : [],
+      stableList.length
+        ? transfers(slug, { fromAddress: address, category: ["erc20"], contractAddresses: stableList, excludeZeroValue: true }, start).catch(() => [])
+        : [],
+    ]);
+    const add = (rows: any[], dir: "in" | "out", asset: PriceKey | "usd") => {
+      for (const r of rows) {
+        const ts = Math.floor(Date.parse(r?.metadata?.blockTimestamp) / 1000);
+        const amount = Number(r.value || 0);
+        if (!(ts >= start && ts < end) || !(amount > 0)) continue;
+        const counterparty = String(dir === "in" ? r.from : r.to).toLowerCase();
+        flows.push({ chain: chain.id, ts, dir, asset, amount, counterparty });
+      }
+    };
+    add(nativeIn, "in", chain.native);
+    add(stableIn, "in", "usd");
+    add(stableOut, "out", "usd");
+  }
+  return { txs, mints, flows };
 }
 
 /** Human name for the most used contract, e.g. "UniversalRouter" or "Aerodrome: Router". */
@@ -335,6 +450,7 @@ export async function solanaYear(address: string, start: number, end: number) {
   const url = `https://mainnet.helius-rpc.com/v1/parsed-events/transaction-history?api-key=${key}`;
   const txs: Tx[] = [];
   const mints: Mint[] = [];
+  const flows: Flow[] = [];
   let paginationToken: string | undefined;
 
   for (let page = 0; page < MAX_SOL_PAGES; page++) {
@@ -362,7 +478,30 @@ export async function solanaYear(address: string, start: number, end: number) {
       const p = item?.parsed;
       if (!p || item.parserStatus !== "OK") continue;
       const ts = Number(p.blockTime);
-      // Only count what this wallet signed and paid for.
+      if (!p.error && !p.transactionStatus?.toString().match(/fail/i)) {
+        for (const t of p.nativeTransfers || []) {
+          const sol = Number(t?.amount || 0) / 1e9;
+          if (sol < 0.0001) continue; // ignore dust and rent
+          if (t.toUserAccount === address && t.fromUserAccount !== address)
+            flows.push({ chain: "solana", ts, dir: "in", asset: "sol", amount: sol, counterparty: String(t.fromUserAccount || "") });
+          else if (t.fromUserAccount === address && t.toUserAccount !== address)
+            flows.push({ chain: "solana", ts, dir: "out", asset: "sol", amount: sol, counterparty: String(t.toUserAccount || "") });
+        }
+        for (const t of p.tokenTransfers || []) {
+          if (!SOL_STABLES.has(String(t?.mint))) continue;
+          const amount =
+            typeof t.tokenAmount === "number"
+              ? t.tokenAmount
+              : Number(t.rawTokenAmount?.tokenAmount ?? t.amount ?? 0) /
+                Math.pow(10, Number(t.rawTokenAmount?.decimals ?? t.decimals ?? 6));
+          if (!(amount > 0)) continue;
+          if (t.toUserAccount === address && t.fromUserAccount !== address)
+            flows.push({ chain: "solana", ts, dir: "in", asset: "usd", amount, counterparty: String(t.fromUserAccount || "") });
+          else if (t.fromUserAccount === address && t.toUserAccount !== address)
+            flows.push({ chain: "solana", ts, dir: "out", asset: "usd", amount, counterparty: String(t.toUserAccount || "") });
+        }
+      }
+      // Activity stats only count what this wallet signed and paid for.
       if (p.feePayer !== address) continue;
       const type = String(p.summary?.type || "").toLowerCase();
       const protocol = p.summary?.parsedData?.protocol;
@@ -381,7 +520,7 @@ export async function solanaYear(address: string, start: number, end: number) {
     paginationToken = j?.paginationToken;
     if (!paginationToken) break;
   }
-  return { txs, mints };
+  return { txs, mints, flows };
 }
 
 /* ---------- turning activity into a receipt ---------- */
@@ -401,6 +540,8 @@ export function buildReceipt(input: {
   mints: Mint[];
   prices: Record<PriceKey, number>;
   appNames: Record<string, string>; // contract address -> readable name
+  flows?: Flow[];
+  ownWallets?: Set<string>; // lowercase EVM + exact Solana addresses the person pasted
   tzOffsetMinutes: number;
   receiptNo: string;
 }): Receipt {
@@ -466,6 +607,17 @@ export function buildReceipt(input: {
       })()
     : null;
 
+  // Money in / out, at today's prices, ignoring moves between the person's own wallets.
+  let moneyIn = 0;
+  let moneyOut = 0;
+  for (const f of input.flows || []) {
+    if (input.ownWallets?.has(f.counterparty) || input.ownWallets?.has(f.counterparty.toLowerCase())) continue;
+    const usd = f.asset === "usd" ? f.amount : f.amount * px[f.asset];
+    if (!isFinite(usd)) continue;
+    if (f.dir === "in") moneyIn += usd;
+    else moneyOut += usd;
+  }
+
   const firstDate = isFinite(first) ? new Date((first + tzOffsetMinutes * 60) * 1000) : null;
 
   const base = {
@@ -486,6 +638,8 @@ export function buildReceipt(input: {
     firstTx: firstDate ? `${firstDate.getUTCDate()} ${MONTHS[firstDate.getUTCMonth()]}` : "never",
     peakHour,
     receiptNo: input.receiptNo,
+    moneyIn,
+    moneyOut,
     sample: false,
   };
   return { ...base, persona: pickPersona(base) };

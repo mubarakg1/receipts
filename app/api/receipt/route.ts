@@ -9,6 +9,7 @@ import {
   prices,
   resolveName,
   solanaYear,
+  type Flow,
   type Mint,
   type Tx,
   debugLog,
@@ -24,7 +25,7 @@ const START = Math.floor(Date.UTC(YEAR, 0, 1) / 1000);
 const END = Math.floor(Date.UTC(YEAR + 1, 0, 1) / 1000);
 const TTL = 24 * 60 * 60 * 1000;
 
-type Raw = { txs: Tx[]; mints: Mint[]; appNames: Record<string, string>; walletCount: number };
+type Raw = { txs: Tx[]; mints: Mint[]; flows: Flow[]; own: string[]; appNames: Record<string, string>; walletCount: number };
 const cache = new Map<string, { at: number; raw: Raw }>();
 const inflight = new Map<string, Promise<Raw>>();
 
@@ -49,7 +50,7 @@ async function load(wallets: { value: string; kind: "evm" | "solana" | "name" }[
   const unique = [...new Map(resolved.map((w) => [w.kind === "evm" ? w.value.toLowerCase() : w.value, w])).values()];
   if (!unique.length) throw new Error("names");
 
-  const jobs: Promise<{ txs: Tx[]; mints: Mint[] }>[] = [];
+  const jobs: Promise<{ txs: Tx[]; mints: Mint[]; flows?: Flow[] }>[] = [];
   for (const w of unique) {
     if (w.kind === "solana") {
       jobs.push(process.env.HELIUS_API_KEY ? solanaYear(w.value, START, END) : Promise.resolve({ txs: [], mints: [] }));
@@ -77,6 +78,8 @@ async function load(wallets: { value: string; kind: "evm" | "solana" | "name" }[
   const parts = await Promise.all(jobs);
   const txs = parts.flatMap((p) => p.txs);
   const mints = parts.flatMap((p) => p.mints);
+  const flows = parts.flatMap((p) => p.flows || []);
+  const own = unique.map((w) => (w.kind === "evm" ? w.value.toLowerCase() : w.value));
 
   // Name the most-used EVM contract.
   const counts = new Map<string, number>();
@@ -91,7 +94,7 @@ async function load(wallets: { value: string; kind: "evm" | "solana" | "name" }[
       if (name) appNames[top] = name;
     }
   }
-  return { txs, mints, appNames, walletCount: unique.length };
+  return { txs, mints, flows, own, appNames, walletCount: unique.length };
 }
 
 async function handle(req: NextRequest, list: string, tzRaw: unknown, budgetMs?: number) {
@@ -159,6 +162,8 @@ async function handle(req: NextRequest, list: string, tzRaw: unknown, budgetMs?:
       mints: raw.mints,
       prices: await prices(),
       appNames: raw.appNames,
+      flows: raw.flows,
+      ownWallets: new Set(raw.own),
       tzOffsetMinutes: tz,
       receiptNo: receiptNo(key),
     });

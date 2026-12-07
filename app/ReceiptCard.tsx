@@ -37,9 +37,10 @@ const ReceiptCard = forwardRef<HTMLDivElement, { r: Receipt }>(function ReceiptC
         <Line k="Transactions" v={int(r.txs)} />
         <Line k="Chains" v={String(r.chains.length)} />
         <Line k="Home chain" v={CHAIN_NAMES[r.chains[0].chain]} />
+        <Line k="Money in" v={usd(r.moneyIn)} />
+        <Line k="Money out" v={usd(r.moneyOut)} />
         <Line k="Gas paid" v={usd(r.gasUsd)} />
         <Line k="NFTs minted" v={int(r.mints)} />
-        <Line k="Apps used" v={int(r.apps)} />
         <Line k="Top app" v={r.topApp} />
         <Line k="Busiest month" v={r.busiestMonth} />
         <Line k="Longest streak" v={`${r.longestStreak} days`} />
@@ -58,7 +59,7 @@ const ReceiptCard = forwardRef<HTMLDivElement, { r: Receipt }>(function ReceiptC
         </div>
         <p className="rc-thanks">The chain keeps receipts.</p>
         <footer className="rc-foot">
-          <span>Get yours at {SITE_LABEL}</span>
+          <span>{SITE_LABEL}</span>
           <span>Built by @callmeveteran_</span>
         </footer>
       </div>

@@ -42,6 +42,8 @@ export interface Receipt {
   peakHour: number; // 0-23, viewer local
   persona: Persona;
   receiptNo: string;
+  moneyIn: number; // USD, native coins + official stablecoins, today's prices
+  moneyOut: number;
   sample: boolean;
 }
 
@@ -134,6 +136,8 @@ export function sampleReceipt(wallets: { value: string; kind: WalletKind }[], ye
     firstTx: `${1 + Math.floor(r() * 9)} January`,
     peakHour: Math.floor(r() * 24),
     receiptNo: String(100000 + Math.floor(r() * 899999)),
+    moneyIn: Math.round(2000 + r() * 40000),
+    moneyOut: Math.round(1500 + r() * 38000),
     sample: true,
   };
   return { ...base, persona: pickPersona(base) };

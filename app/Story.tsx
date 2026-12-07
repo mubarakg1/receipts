@@ -7,6 +7,9 @@ import { hourLabel } from "@/lib/format";
 
 const SLIDE_MS = 5200;
 const usd = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
+/** Big numbers stay readable on a phone: $1.2M, $48K, $930. */
+const usdShort = (n: number) =>
+  n >= 1e6 ? `$${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e5 ? `$${Math.round(n / 1e3)}K` : usd(n);
 const int = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /** Counts up to a number once, when the slide appears. */
@@ -89,6 +92,22 @@ function buildSlides(r: Receipt): Slide[] {
       tone: "yellow",
       body: (
         <>
+          <p className="k-small d1">Money moved</p>
+          <h2 className="k-number d2">
+            <CountUp to={r.moneyIn + r.moneyOut} format={usdShort} />
+          </h2>
+          <p className="k-small d3">through your wallets.</p>
+          <p className="k-note d4">
+            {usd(r.moneyIn)} came in. {usd(r.moneyOut)} went out.
+          </p>
+        </>
+      ),
+      print: [["Money in", usd(r.moneyIn)], ["Money out", usd(r.moneyOut)]],
+    },
+    {
+      tone: "ink",
+      body: (
+        <>
           <p className="k-small d1">You paid</p>
           <h2 className="k-number d2">
             <CountUp to={r.gasUsd} format={usd} />
@@ -166,10 +185,10 @@ function buildSlides(r: Receipt): Slide[] {
     },
     { tone: "yellow", final: true, body: null },
   ];
-  list[4].print = [["NFTs minted", int(r.mints)], ...(r.bestMint ? [["Best mint", r.bestMint.name] as [string, string]] : [])];
-  list[5].print = [["Top app", r.topApp], ["Apps used", int(r.apps)]];
-  list[6].print = [["Longest streak", `${r.longestStreak} days`], ["First tx", r.firstTx]];
-  list[7].print = [["Personality", r.persona.name]];
+  list[5].print = [["NFTs minted", int(r.mints)], ...(r.bestMint ? [["Best mint", r.bestMint.name] as [string, string]] : [])];
+  list[6].print = [["Top app", r.topApp], ["Apps used", int(r.apps)]];
+  list[7].print = [["Longest streak", `${r.longestStreak} days`], ["First tx", r.firstTx]];
+  list[8].print = [["Personality", r.persona.name]];
   return list;
 }
 

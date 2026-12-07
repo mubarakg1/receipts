@@ -133,13 +133,31 @@ export default function Home() {
 }
 
 /** A fanned stack of sample slides, so people see what they get before pasting anything. */
+const TAPE =
+  "TRANSACTIONS ........ 1,284   MONEY IN ........ $48,210   GAS PAID ........ $412   CHAINS ........ 5   NFTS MINTED ........ 23   TOP APP ........ UNISWAP   ** THE CHAIN KEEPS RECEIPTS **   ";
+
+/** A strip of receipt paper that scrolls endlessly behind the preview. */
+function Tape({ className, reverse }: { className: string; reverse?: boolean }) {
+  return (
+    <div className={`tape ${className}`}>
+      <div className={`tape-run${reverse ? " tape-rev" : ""}`}>
+        <span>{TAPE.repeat(3)}</span>
+        <span>{TAPE.repeat(3)}</span>
+      </div>
+    </div>
+  );
+}
+
 function Preview() {
   return (
     <div className="pv" aria-hidden>
+      <div className="pv-glow" />
+      <Tape className="tape-a" />
+      <Tape className="tape-b" reverse />
       <div className="pv-card pv-receipt">
         <span className="pv-logo">Receipts</span>
         <span className="pv-line"><span>Transactions</span><i /><b>1,284</b></span>
-        <span className="pv-line"><span>Chains</span><i /><b>5</b></span>
+        <span className="pv-line"><span>Money in</span><i /><b>$48,210</b></span>
         <span className="pv-line"><span>Gas paid</span><i /><b>$412</b></span>
         <span className="pv-line"><span>NFTs minted</span><i /><b>23</b></span>
         <span className="pv-line"><span>Top app</span><i /><b>Uniswap</b></span>
